@@ -11,7 +11,6 @@ from uuid import UUID
 
 from app.application.dto.auth import (
     AuthContext,
-    DeviceInfo,
     LoginDTO,
     RegisterDTO,
     TokenPairDTO,

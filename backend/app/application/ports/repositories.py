@@ -86,9 +86,7 @@ class MessageRepository(Repository[Message], Protocol):
 
     async def get_by_client_id(self, chat_id: UUID, client_id: str) -> Message | None: ...
 
-    async def add_with_client_id(
-        self, entity: Message, client_id: str | None
-    ) -> Message: ...
+    async def add_with_client_id(self, entity: Message, client_id: str | None) -> Message: ...
 
     async def count_unread(
         self, chat_id: UUID, user_id: UUID, after_message_id: UUID | None
@@ -115,9 +113,7 @@ class ReceiptRepository(Repository[MessageReceipt], Protocol):
 
 @runtime_checkable
 class FriendRequestRepository(Repository[FriendRequest], Protocol):
-    async def get_by_users(
-        self, from_id: UUID, to_id: UUID
-    ) -> FriendRequest | None: ...
+    async def get_by_users(self, from_id: UUID, to_id: UUID) -> FriendRequest | None: ...
 
     async def list_incoming(self, user_id: UUID) -> list[FriendRequest]: ...
 
@@ -173,7 +169,7 @@ class UnitOfWork(Protocol):
     message_deletes: MessageDeleteRepository
     reactions: MessageReactionRepository
 
-    async def __aenter__(self) -> "UnitOfWork": ...
+    async def __aenter__(self) -> UnitOfWork: ...
 
     async def __aexit__(self, *exc: object) -> None: ...
 

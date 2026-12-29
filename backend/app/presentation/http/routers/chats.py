@@ -12,12 +12,9 @@ from app.application.dto.chat import (
     CreateGroupChatDTO,
     SendMessageDTO,
 )
-from app.presentation.http.schemas.chat import EditMessageRequest, ReactionRequest, ReactionSummaryOut
 from app.application.services.chat_service import ChatService, MessageService
-from app.core.config import get_settings
 from app.core.di import PubSubDep, QueueDep, UoWDep
 from app.domain.exceptions import NotFoundError, PermissionDeniedError
-from app.domain.value_objects.enums import MessageType
 from app.presentation.http.deps import AuthCtxDep
 from app.presentation.http.schemas.chat import (
     AddMemberRequest,
@@ -25,14 +22,23 @@ from app.presentation.http.schemas.chat import (
     ChatOut,
     CreateDirectChatRequest,
     CreateGroupChatRequest,
+    EditMessageRequest,
     MarkReadRequest,
     MemberOut,
     MessageListResponse,
     MessageOut,
+    ReactionRequest,
+    ReactionSummaryOut,
     SendMessageRequest,
 )
 
 router = APIRouter(prefix="/chats", tags=["chats"])
+
+
+async def _require_in_chat(u: UoWDep, chat_id: UUID, message_id: UUID) -> None:
+    msg = await u.messages.get(message_id)
+    if msg is None or msg.chat_id != chat_id:
+        raise HTTPException(status_code=404, detail="Message not in this chat")
 
 
 def _chat_svc(uow: UoWDep, pubsub: PubSubDep) -> ChatService:
@@ -45,6 +51,7 @@ def _msg_svc(uow: UoWDep, pubsub: PubSubDep, queue: QueueDep) -> MessageService:
 
 def _to_chat_out(dto: object) -> ChatOut:
     from app.application.dto.chat import ChatDTO
+
     d: ChatDTO = dto  # type: ignore[assignment]
     return ChatOut(
         id=d.id,
@@ -55,7 +62,9 @@ def _to_chat_out(dto: object) -> ChatOut:
         created_at=d.created_at,
         unread_count=d.unread_count,
         members=[
-            MemberOut(id=m.id, user_id=m.user_id, chat_id=m.chat_id, role=m.role, joined_at=m.joined_at)
+            MemberOut(
+                id=m.id, user_id=m.user_id, chat_id=m.chat_id, role=m.role, joined_at=m.joined_at
+            )
             for m in d.members
         ],
         last_message=_to_msg_out(d.last_message) if d.last_message is not None else None,
@@ -64,8 +73,10 @@ def _to_chat_out(dto: object) -> ChatOut:
 
 def _to_msg_out(dto: object) -> MessageOut:
     from app.application.dto.chat import MessageDTO
+
     d: MessageDTO = dto  # type: ignore[assignment]
     from app.presentation.http.schemas.chat import AttachmentOut
+
     return MessageOut(
         id=d.id,
         chat_id=d.chat_id,
@@ -81,9 +92,15 @@ def _to_msg_out(dto: object) -> MessageOut:
         deleted_for_me=d.deleted_for_me,
         attachments=[
             AttachmentOut(
-                id=a.id, kind=a.kind, storage_key=a.storage_key, mime_type=a.mime_type,
-                size_bytes=a.size_bytes, thumb_key=a.thumb_key, width=a.width,
-                height=a.height, duration_ms=a.duration_ms,
+                id=a.id,
+                kind=a.kind,
+                storage_key=a.storage_key,
+                mime_type=a.mime_type,
+                size_bytes=a.size_bytes,
+                thumb_key=a.thumb_key,
+                width=a.width,
+                height=a.height,
+                duration_ms=a.duration_ms,
             )
             for a in d.attachments
         ],
@@ -162,6 +179,7 @@ async def list_starred(
     async with uow as u:
         msgs = await u.starred.list_for_user(ctx.user_id)
     from app.application.services.chat_service import _msg_to_dto
+
     return MessageListResponse(
         items=[_to_msg_out(_msg_to_dto(m)) for m in msgs],
         next_cursor=None,
@@ -174,9 +192,13 @@ async def get_chat(chat_id: UUID, ctx: AuthCtxDep, uow: UoWDep, pubsub: PubSubDe
     try:
         chat = await _chat_svc(uow, pubsub).get(chat_id, ctx.user_id)
     except NotFoundError as exc:
-        raise HTTPException(status_code=404, detail={"code": exc.code, "message": str(exc)}) from exc
+        raise HTTPException(
+            status_code=404, detail={"code": exc.code, "message": str(exc)}
+        ) from exc
     except PermissionDeniedError as exc:
-        raise HTTPException(status_code=403, detail={"code": exc.code, "message": str(exc)}) from exc
+        raise HTTPException(
+            status_code=403, detail={"code": exc.code, "message": str(exc)}
+        ) from exc
     return _to_chat_out(chat)
 
 
@@ -221,6 +243,7 @@ async def send_message(
     queue: QueueDep,
 ) -> MessageOut:
     from app.application.dto.chat import AttachmentInputDTO
+
     svc = _msg_svc(uow, pubsub, queue)
     msg = await svc.send(
         SendMessageDTO(
@@ -273,7 +296,9 @@ async def clear_chat(
     try:
         cleared = await _msg_svc(uow, pubsub, queue).clear_chat(chat_id, ctx.user_id)
     except PermissionDeniedError as exc:
-        raise HTTPException(status_code=403, detail={"code": exc.code, "message": str(exc)}) from exc
+        raise HTTPException(
+            status_code=403, detail={"code": exc.code, "message": str(exc)}
+        ) from exc
     return {"cleared": cleared}
 
 
@@ -296,9 +321,13 @@ async def delete_message(
             chat_id, message_id, ctx.user_id, for_everyone
         )
     except NotFoundError as exc:
-        raise HTTPException(status_code=404, detail={"code": exc.code, "message": str(exc)}) from exc
+        raise HTTPException(
+            status_code=404, detail={"code": exc.code, "message": str(exc)}
+        ) from exc
     except PermissionDeniedError as exc:
-        raise HTTPException(status_code=403, detail={"code": exc.code, "message": str(exc)}) from exc
+        raise HTTPException(
+            status_code=403, detail={"code": exc.code, "message": str(exc)}
+        ) from exc
     return _to_msg_out(msg)
 
 
@@ -317,9 +346,13 @@ async def edit_message(
             chat_id, message_id, ctx.user_id, body.body
         )
     except NotFoundError as exc:
-        raise HTTPException(status_code=404, detail={"code": exc.code, "message": str(exc)}) from exc
+        raise HTTPException(
+            status_code=404, detail={"code": exc.code, "message": str(exc)}
+        ) from exc
     except PermissionDeniedError as exc:
-        raise HTTPException(status_code=403, detail={"code": exc.code, "message": str(exc)}) from exc
+        raise HTTPException(
+            status_code=403, detail={"code": exc.code, "message": str(exc)}
+        ) from exc
     return _to_msg_out(msg)
 
 
@@ -338,9 +371,13 @@ async def toggle_reaction(
             chat_id, message_id, ctx.user_id, body.emoji
         )
     except NotFoundError as exc:
-        raise HTTPException(status_code=404, detail={"code": exc.code, "message": str(exc)}) from exc
+        raise HTTPException(
+            status_code=404, detail={"code": exc.code, "message": str(exc)}
+        ) from exc
     except PermissionDeniedError as exc:
-        raise HTTPException(status_code=403, detail={"code": exc.code, "message": str(exc)}) from exc
+        raise HTTPException(
+            status_code=403, detail={"code": exc.code, "message": str(exc)}
+        ) from exc
     return [ReactionSummaryOut(**r) for r in summary]
 
 
@@ -353,7 +390,7 @@ async def get_reactions(
     pubsub: PubSubDep,
     queue: QueueDep,
 ) -> list[ReactionSummaryOut]:
-    summary = await _msg_svc(uow, pubsub, queue).get_reactions(message_id)
+    summary = await _msg_svc(uow, pubsub, queue).get_reactions(chat_id, message_id, ctx.user_id)
     return [ReactionSummaryOut(**r) for r in summary]
 
 
@@ -370,8 +407,12 @@ async def search_messages(
     try:
         msgs = await _msg_svc(uow, pubsub, queue).search_messages(chat_id, ctx.user_id, q, limit)
     except PermissionDeniedError as exc:
-        raise HTTPException(status_code=403, detail={"code": exc.code, "message": str(exc)}) from exc
-    return MessageListResponse(items=[_to_msg_out(m) for m in msgs], next_cursor=None, has_more=False)
+        raise HTTPException(
+            status_code=403, detail={"code": exc.code, "message": str(exc)}
+        ) from exc
+    return MessageListResponse(
+        items=[_to_msg_out(m) for m in msgs], next_cursor=None, has_more=False
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -393,6 +434,7 @@ async def list_pinned(
             raise HTTPException(status_code=403, detail="Not a member")
         msgs = await u.pinned.list_for_chat(chat_id)
     from app.application.services.chat_service import _msg_to_dto
+
     return MessageListResponse(
         items=[_to_msg_out(_msg_to_dto(m)) for m in msgs],
         next_cursor=None,
@@ -413,11 +455,15 @@ async def pin_message(
         membership = await u.members.get_membership(chat_id, ctx.user_id)
         if membership is None:
             raise HTTPException(status_code=403, detail="Not a member")
+        await _require_in_chat(u, chat_id, message_id)
         await u.pinned.pin(chat_id, message_id, ctx.user_id)
         await u.commit()
     await pubsub.publish(
         f"chat:{chat_id}",
-        {"type": "message.pinned", "data": {"chat_id": str(chat_id), "message_id": str(message_id)}},
+        {
+            "type": "message.pinned",
+            "data": {"chat_id": str(chat_id), "message_id": str(message_id)},
+        },
     )
 
 
@@ -438,7 +484,10 @@ async def unpin_message(
         await u.commit()
     await pubsub.publish(
         f"chat:{chat_id}",
-        {"type": "message.unpinned", "data": {"chat_id": str(chat_id), "message_id": str(message_id)}},
+        {
+            "type": "message.unpinned",
+            "data": {"chat_id": str(chat_id), "message_id": str(message_id)},
+        },
     )
 
 
@@ -455,8 +504,16 @@ async def get_message_receipts(
         membership = await u.members.get_membership(chat_id, ctx.user_id)
         if membership is None:
             raise HTTPException(status_code=403, detail="Not a member")
+        await _require_in_chat(u, chat_id, message_id)
         receipts = await u.receipts.list_for_message(message_id)
-    return [{"user_id": str(r.user_id), "status": r.status.value if hasattr(r.status, 'value') else r.status, "at": r.at.isoformat()} for r in receipts]
+    return [
+        {
+            "user_id": str(r.user_id),
+            "status": r.status.value if hasattr(r.status, "value") else r.status,
+            "at": r.at.isoformat(),
+        }
+        for r in receipts
+    ]
 
 
 @router.post("/{chat_id}/messages/{message_id}/star", status_code=status.HTTP_204_NO_CONTENT)
@@ -472,6 +529,7 @@ async def star_message(
         membership = await u.members.get_membership(chat_id, ctx.user_id)
         if membership is None:
             raise HTTPException(status_code=403, detail="Not a member")
+        await _require_in_chat(u, chat_id, message_id)
         await u.starred.star(ctx.user_id, message_id)
         await u.commit()
 
@@ -502,7 +560,7 @@ class UpdateGroupRequest(BaseModel):
 @router.patch("/{chat_id}", response_model=ChatOut)
 async def update_group(
     chat_id: UUID,
-    body: "UpdateGroupRequest",
+    body: UpdateGroupRequest,
     ctx: AuthCtxDep,
     uow: UoWDep,
     pubsub: PubSubDep,
@@ -547,8 +605,10 @@ async def add_member(
             raise HTTPException(status_code=403, detail="Only admins can add members")
         import uuid as _uuid
         from datetime import UTC, datetime
+
         from app.domain.entities.entities import ChatMember
         from app.domain.value_objects.enums import MemberRole as MR
+
         existing = await u.members.get_membership(chat_id, body.user_id)
         if existing is not None:
             raise HTTPException(status_code=409, detail="User is already a member")

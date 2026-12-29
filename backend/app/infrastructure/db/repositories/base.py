@@ -6,7 +6,8 @@ ORM<->entity mapping and the shared CRUD shape so it is never duplicated.
 
 from __future__ import annotations
 
-from typing import Callable, Generic, TypeVar
+from collections.abc import Callable
+from typing import Generic, TypeVar
 from uuid import UUID
 
 from sqlalchemy import delete as sa_delete

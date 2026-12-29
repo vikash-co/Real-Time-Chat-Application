@@ -6,7 +6,13 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from uuid import UUID
 
-from app.domain.value_objects.enums import AttachmentKind, ChatType, MemberRole, MessageType, ReceiptStatus
+from app.domain.value_objects.enums import (
+    AttachmentKind,
+    ChatType,
+    MemberRole,
+    MessageType,
+    ReceiptStatus,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,6 +72,7 @@ class ChatDTO:
 @dataclass(frozen=True, slots=True)
 class AttachmentInputDTO:
     """An uploaded media file to attach to a message (refs an already-stored key)."""
+
     kind: AttachmentKind
     storage_key: str
     mime_type: str

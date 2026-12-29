@@ -83,9 +83,7 @@ class FriendService:
         )
         return req
 
-    async def respond_request(
-        self, request_id: UUID, user_id: UUID, accept: bool
-    ) -> FriendRequest:
+    async def respond_request(self, request_id: UUID, user_id: UUID, accept: bool) -> FriendRequest:
         async with self._uow as uow:
             req = await uow.friend_requests.get(request_id)
             if req is None:

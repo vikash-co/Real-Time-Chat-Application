@@ -13,7 +13,7 @@ from functools import lru_cache
 from typing import Annotated
 
 from fastapi import Depends
-from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, AsyncSession
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.application.ports.infrastructure import (
     CachePort,
@@ -41,7 +41,6 @@ from app.infrastructure.presence.memory_presence import MemoryPresence
 from app.infrastructure.pubsub.inprocess_pubsub import InProcessPubSub
 from app.infrastructure.queue.inprocess_queue import InProcessQueue
 from app.infrastructure.storage.local_storage import LocalStorage
-
 
 # ---------------------------------------------------------------------------
 # Singletons — built once per process
@@ -108,6 +107,7 @@ class _Container:
         match self._settings.cache_backend:
             case CacheBackend.REDIS:
                 from app.infrastructure.cache.redis_cache import RedisCache  # type: ignore[import]
+
                 return RedisCache(self._settings.redis_url)
             case _:
                 return MemoryCache()
@@ -123,6 +123,7 @@ class _Container:
         match self._settings.pubsub_backend:
             case PubSubBackend.REDIS:
                 from app.infrastructure.pubsub.redis_pubsub import RedisPubSub  # type: ignore[import]
+
                 return RedisPubSub(self._settings.redis_url)
             case _:
                 return InProcessPubSub()
@@ -131,6 +132,7 @@ class _Container:
         match self._settings.presence_backend:
             case PresenceBackend.REDIS:
                 from app.infrastructure.presence.redis_presence import RedisPresence  # type: ignore[import]
+
                 return RedisPresence(self._settings.redis_url)
             case _:
                 return MemoryPresence()

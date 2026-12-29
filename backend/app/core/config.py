@@ -7,11 +7,13 @@ adapter choice) is hardcoded anywhere else.
 
 from __future__ import annotations
 
+import json
 from enum import StrEnum
 from functools import lru_cache
+from typing import Annotated
 
 from pydantic import Field, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class AppEnv(StrEnum):
@@ -83,7 +85,7 @@ class Settings(BaseSettings):
     refresh_token_ttl_seconds: int = 2_592_000
 
     # --- CORS ---
-    cors_allow_origins: list[str] = Field(
+    cors_allow_origins: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: [
             "http://localhost:5173",
             "http://127.0.0.1:5173",
@@ -122,6 +124,8 @@ class Settings(BaseSettings):
     def _split_csv(cls, value: object) -> object:
         """Allow ``CORS_ALLOW_ORIGINS`` to be a comma-separated string in env."""
         if isinstance(value, str):
+            if value.strip().startswith("["):
+                return json.loads(value)
             return [item.strip() for item in value.split(",") if item.strip()]
         return value
 
@@ -134,7 +138,8 @@ class Settings(BaseSettings):
 
         Catches dangerous defaults before serving traffic.
         """
-        if self.is_production and self.jwt_secret == "change-me":
+        weak = self.jwt_secret.startswith("change-me") or len(self.jwt_secret) < 32
+        if self.is_production and weak:
             raise RuntimeError("JWT_SECRET must be set to a strong value in production.")
 
 

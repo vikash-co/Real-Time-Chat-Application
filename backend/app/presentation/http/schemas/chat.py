@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
-from datetime import datetime
 from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-from app.domain.value_objects.enums import AttachmentKind, ChatType, MemberRole, MessageType, ReceiptStatus
+from app.domain.value_objects.enums import (
+    AttachmentKind,
+    ChatType,
+    MemberRole,
+    MessageType,
+    ReceiptStatus,
+)
 from app.presentation.http.schemas._datetime import UTCDateTime
-
 
 # --- Members ---------------------------------------------------------------
 
@@ -34,7 +38,7 @@ class ChatOut(BaseModel):
     created_at: UTCDateTime
     unread_count: int = 0
     members: list[MemberOut] = []
-    last_message: 'MessageOut | None' = None
+    last_message: MessageOut | None = None
 
 
 class ChatListResponse(BaseModel):

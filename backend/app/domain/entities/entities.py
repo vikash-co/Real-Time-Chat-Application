@@ -137,6 +137,7 @@ class FriendRequest:
 @dataclass(slots=True)
 class MessageDelete:
     """Tracks per-user 'delete for me' on a message."""
+
     id: UUID
     message_id: UUID
     user_id: UUID
@@ -146,6 +147,7 @@ class MessageDelete:
 @dataclass(slots=True)
 class MessageReaction:
     """Single emoji reaction by a user on a message."""
+
     id: UUID
     message_id: UUID
     user_id: UUID

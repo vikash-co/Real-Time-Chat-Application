@@ -67,7 +67,6 @@ from app.infrastructure.db.repositories.mappers import (
     user_to_model,
 )
 
-
 # ---------------------------------------------------------------------------
 # User
 # ---------------------------------------------------------------------------
@@ -87,9 +86,7 @@ class UserRepo(SQLAlchemyRepository[UserModel, User]):
 
     async def get_by_email(self, email: str) -> User | None:
         # Case-insensitive — emails are not case-sensitive in practice.
-        return await self._first(
-            self._select().where(func.lower(UserModel.email) == email.lower())
-        )
+        return await self._first(self._select().where(func.lower(UserModel.email) == email.lower()))
 
 
 # ---------------------------------------------------------------------------
@@ -123,9 +120,7 @@ class RefreshTokenRepo(SQLAlchemyRepository[RefreshTokenModel, RefreshToken]):
         )
 
     async def get_by_hash(self, token_hash: str) -> RefreshToken | None:
-        return await self._first(
-            self._select().where(RefreshTokenModel.token_hash == token_hash)
-        )
+        return await self._first(self._select().where(RefreshTokenModel.token_hash == token_hash))
 
     async def revoke_for_device(self, user_id: UUID, device_id: UUID) -> None:
         now = datetime.now(UTC)
@@ -154,9 +149,7 @@ class ChatRepo(SQLAlchemyRepository[ChatModel, Chat]):
     async def get_direct_by_key(self, dm_key: str) -> Chat | None:
         return await self._first(self._select().where(ChatModel.dm_key == dm_key))
 
-    async def list_for_user(
-        self, user_id: UUID, cursor: Cursor | None, limit: int
-    ) -> Page[Chat]:
+    async def list_for_user(self, user_id: UUID, cursor: Cursor | None, limit: int) -> Page[Chat]:
         # Join chat_members to get chats the user belongs to, ordered newest-first.
         stmt = (
             select(ChatModel)
@@ -167,10 +160,7 @@ class ChatRepo(SQLAlchemyRepository[ChatModel, Chat]):
         if cursor is not None:
             stmt = stmt.where(
                 (ChatModel.created_at < cursor.created_at)
-                | (
-                    (ChatModel.created_at == cursor.created_at)
-                    & (ChatModel.id < cursor.id)
-                )
+                | ((ChatModel.created_at == cursor.created_at) & (ChatModel.id < cursor.id))
             )
         stmt = stmt.limit(limit + 1)
         result = await self._session.execute(stmt)
@@ -250,10 +240,7 @@ class MessageRepo(SQLAlchemyRepository[MessageModel, Message]):
         if cursor is not None:
             stmt = stmt.where(
                 (MessageModel.created_at < cursor.created_at)
-                | (
-                    (MessageModel.created_at == cursor.created_at)
-                    & (MessageModel.id < cursor.id)
-                )
+                | ((MessageModel.created_at == cursor.created_at) & (MessageModel.id < cursor.id))
             )
         stmt = stmt.limit(limit + 1)
         rows = await self._fetch_all(stmt)
@@ -313,9 +300,7 @@ class MessageRepo(SQLAlchemyRepository[MessageModel, Message]):
             .limit(1)
         )
 
-    async def add_with_client_id(
-        self, entity: Message, client_id: str | None
-    ) -> Message:
+    async def add_with_client_id(self, entity: Message, client_id: str | None) -> Message:
         instance = message_to_model(entity, client_id=client_id)
         self._session.add(instance)
         await self._session.flush()
@@ -351,9 +336,7 @@ class AttachmentRepo(SQLAlchemyRepository[AttachmentModel, Attachment]):
         )
 
     async def list_for_message(self, message_id: UUID) -> list[Attachment]:
-        return await self._all(
-            self._select().where(AttachmentModel.message_id == message_id)
-        )
+        return await self._all(self._select().where(AttachmentModel.message_id == message_id))
 
 
 # ---------------------------------------------------------------------------
@@ -378,9 +361,7 @@ class ReceiptRepo(SQLAlchemyRepository[MessageReceiptModel, MessageReceipt]):
         )
 
     async def list_for_message(self, message_id: UUID) -> list[MessageReceipt]:
-        return await self._all(
-            self._select().where(MessageReceiptModel.message_id == message_id)
-        )
+        return await self._all(self._select().where(MessageReceiptModel.message_id == message_id))
 
     async def upsert(
         self, message_id: UUID, user_id: UUID, status: ReceiptStatus
@@ -431,9 +412,7 @@ class FriendRequestRepo(SQLAlchemyRepository[FriendRequestModel, FriendRequest])
             to_model=friend_request_to_model,
         )
 
-    async def get_by_users(
-        self, from_id: UUID, to_id: UUID
-    ) -> FriendRequest | None:
+    async def get_by_users(self, from_id: UUID, to_id: UUID) -> FriendRequest | None:
         return await self._first(
             self._select().where(
                 FriendRequestModel.from_user_id == from_id,
@@ -532,9 +511,7 @@ class MessageDeleteRepo(SQLAlchemyRepository[MessageDeleteModel, MessageDelete])
         Implements WhatsApp-style "Clear chat": messages vanish for this user only;
         other participants are unaffected. Returns the number of messages cleared.
         """
-        already = select(MessageDeleteModel.message_id).where(
-            MessageDeleteModel.user_id == user_id
-        )
+        already = select(MessageDeleteModel.message_id).where(MessageDeleteModel.user_id == user_id)
         to_clear = await self._session.execute(
             select(MessageModel.id).where(
                 MessageModel.chat_id == chat_id,
@@ -573,9 +550,7 @@ class MessageReactionRepo(SQLAlchemyRepository[MessageReactionModel, MessageReac
         )
 
     async def list_for_message(self, message_id: UUID) -> list[MessageReaction]:
-        return await self._all(
-            self._select().where(MessageReactionModel.message_id == message_id)
-        )
+        return await self._all(self._select().where(MessageReactionModel.message_id == message_id))
 
     async def get_by_message_user_emoji(
         self, message_id: UUID, user_id: UUID, emoji: str
@@ -592,6 +567,7 @@ class MessageReactionRepo(SQLAlchemyRepository[MessageReactionModel, MessageReac
         self, message_id: UUID, user_id: UUID, emoji: str
     ) -> None:
         from sqlalchemy import delete as sql_delete
+
         await self._session.execute(
             sql_delete(MessageReactionModel).where(
                 MessageReactionModel.message_id == message_id,
@@ -612,8 +588,10 @@ class PinnedMessageRepo:
 
     async def list_for_chat(self, chat_id: UUID) -> list[dict]:
         from app.infrastructure.db.models.models import PinnedMessageModel
+
         stmt = (
-            select(MessageModel).options(selectinload(MessageModel.attachments))
+            select(MessageModel)
+            .options(selectinload(MessageModel.attachments))
             .join(PinnedMessageModel, PinnedMessageModel.message_id == MessageModel.id)
             .where(PinnedMessageModel.chat_id == chat_id)
             .order_by(PinnedMessageModel.pinned_at.desc())
@@ -623,9 +601,11 @@ class PinnedMessageRepo:
         return [message_to_entity(m) for m in msgs]
 
     async def pin(self, chat_id: UUID, message_id: UUID, user_id: UUID) -> None:
-        from app.infrastructure.db.models.models import PinnedMessageModel
-        from datetime import UTC, datetime
         import uuid as _uuid
+        from datetime import UTC, datetime
+
+        from app.infrastructure.db.models.models import PinnedMessageModel
+
         existing = await self._session.execute(
             select(PinnedMessageModel).where(
                 PinnedMessageModel.chat_id == chat_id,
@@ -645,8 +625,10 @@ class PinnedMessageRepo:
         await self._session.flush()
 
     async def unpin(self, chat_id: UUID, message_id: UUID) -> None:
-        from app.infrastructure.db.models.models import PinnedMessageModel
         from sqlalchemy import delete as sql_delete
+
+        from app.infrastructure.db.models.models import PinnedMessageModel
+
         await self._session.execute(
             sql_delete(PinnedMessageModel).where(
                 PinnedMessageModel.chat_id == chat_id,
@@ -666,8 +648,10 @@ class StarredMessageRepo:
 
     async def list_for_user(self, user_id: UUID) -> list:
         from app.infrastructure.db.models.models import StarredMessageModel
+
         stmt = (
-            select(MessageModel).options(selectinload(MessageModel.attachments))
+            select(MessageModel)
+            .options(selectinload(MessageModel.attachments))
             .join(StarredMessageModel, StarredMessageModel.message_id == MessageModel.id)
             .where(StarredMessageModel.user_id == user_id)
             .order_by(StarredMessageModel.starred_at.desc())
@@ -677,6 +661,7 @@ class StarredMessageRepo:
 
     async def is_starred(self, user_id: UUID, message_id: UUID) -> bool:
         from app.infrastructure.db.models.models import StarredMessageModel
+
         r = await self._session.execute(
             select(StarredMessageModel).where(
                 StarredMessageModel.user_id == user_id,
@@ -686,22 +671,28 @@ class StarredMessageRepo:
         return r.scalar_one_or_none() is not None
 
     async def star(self, user_id: UUID, message_id: UUID) -> None:
-        from app.infrastructure.db.models.models import StarredMessageModel
-        from datetime import UTC, datetime
         import uuid as _uuid
+        from datetime import UTC, datetime
+
+        from app.infrastructure.db.models.models import StarredMessageModel
+
         if await self.is_starred(user_id, message_id):
             return
-        self._session.add(StarredMessageModel(
-            id=_uuid.uuid4(),
-            user_id=user_id,
-            message_id=message_id,
-            starred_at=datetime.now(UTC),
-        ))
+        self._session.add(
+            StarredMessageModel(
+                id=_uuid.uuid4(),
+                user_id=user_id,
+                message_id=message_id,
+                starred_at=datetime.now(UTC),
+            )
+        )
         await self._session.flush()
 
     async def unstar(self, user_id: UUID, message_id: UUID) -> None:
-        from app.infrastructure.db.models.models import StarredMessageModel
         from sqlalchemy import delete as sql_delete
+
+        from app.infrastructure.db.models.models import StarredMessageModel
+
         await self._session.execute(
             sql_delete(StarredMessageModel).where(
                 StarredMessageModel.user_id == user_id,

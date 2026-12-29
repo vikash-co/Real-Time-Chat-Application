@@ -21,6 +21,7 @@ def _svc(uow: UoWDep) -> UserService:
 
 def _to_profile(user: object) -> UserProfileOut:
     from app.application.dto.auth import UserDTO
+
     u: UserDTO = user  # type: ignore[assignment]
     return UserProfileOut(
         id=u.id,
@@ -39,7 +40,9 @@ async def get_me(ctx: AuthCtxDep, uow: UoWDep) -> UserProfileOut:
     try:
         user = await _svc(uow).get(ctx.user_id)
     except NotFoundError as exc:
-        raise HTTPException(status_code=404, detail={"code": exc.code, "message": str(exc)}) from exc
+        raise HTTPException(
+            status_code=404, detail={"code": exc.code, "message": str(exc)}
+        ) from exc
     return _to_profile(user)
 
 
@@ -58,7 +61,9 @@ async def get_user(user_id: UUID, ctx: AuthCtxDep, uow: UoWDep) -> UserProfileOu
     try:
         user = await _svc(uow).get(user_id)
     except NotFoundError as exc:
-        raise HTTPException(status_code=404, detail={"code": exc.code, "message": str(exc)}) from exc
+        raise HTTPException(
+            status_code=404, detail={"code": exc.code, "message": str(exc)}
+        ) from exc
     return _to_profile(user)
 
 

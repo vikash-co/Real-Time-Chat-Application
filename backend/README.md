@@ -1,7 +1,7 @@
 # Chatting Backend
 
 FastAPI backend for the WhatsApp-like real-time chat platform.
-See [../docs](../docs) for the full architecture and phase plan.
+See the [project README](../README.md) for an overview.
 
 ## Status
 

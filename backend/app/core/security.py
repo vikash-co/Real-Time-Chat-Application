@@ -57,9 +57,7 @@ def _decode(token: str, settings: Settings) -> dict[str, Any]:
     )
 
 
-def create_access_token(
-    user_id: UUID, device_id: UUID, settings: Settings
-) -> tuple[str, datetime]:
+def create_access_token(user_id: UUID, device_id: UUID, settings: Settings) -> tuple[str, datetime]:
     now = datetime.now(UTC)
     exp = now + timedelta(seconds=settings.access_token_ttl_seconds)
     payload = {
@@ -108,4 +106,5 @@ def decode_refresh_token(token: str, settings: Settings) -> dict[str, Any]:
 def token_hash(token: str) -> str:
     """Deterministic hash of a token for DB storage (not a security hash — just a lookup key)."""
     import hashlib
+
     return hashlib.sha256(token.encode()).hexdigest()

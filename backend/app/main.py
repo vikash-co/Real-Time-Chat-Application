@@ -7,11 +7,12 @@ and wires the WebSocket endpoint. No business logic lives here.
 from __future__ import annotations
 
 import logging
+from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import AsyncIterator
 
-from fastapi import FastAPI, Query, WebSocket
+from fastapi import FastAPI, Query, Request, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.core.config import get_settings
 from app.core.di import (
@@ -20,6 +21,13 @@ from app.core.di import (
     get_pubsub,
     get_queue,
     get_uow,
+)
+from app.domain.exceptions import (
+    ConflictError,
+    DomainError,
+    NotFoundError,
+    PermissionDeniedError,
+    ValidationError,
 )
 from app.infrastructure.db.base import Base
 from app.presentation.http.routers import auth, chats, friends, media, users
@@ -63,6 +71,20 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    status_codes = {
+        PermissionDeniedError: 403,
+        NotFoundError: 404,
+        ConflictError: 409,
+        ValidationError: 422,
+    }
+
+    @app.exception_handler(DomainError)
+    async def domain_error(_: Request, exc: DomainError) -> JSONResponse:
+        return JSONResponse(
+            status_code=status_codes.get(type(exc), 400),
+            content={"detail": {"code": exc.code, "message": str(exc)}},
+        )
 
     prefix = "/api/v1"
     app.include_router(auth.router, prefix=prefix)

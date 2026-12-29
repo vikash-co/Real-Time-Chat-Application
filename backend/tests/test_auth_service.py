@@ -6,21 +6,16 @@ plain dicts; the fake repos implement the Repository protocol minimally.
 
 from __future__ import annotations
 
-import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
 import pytest
-
 from app.application.dto.auth import DeviceInfo, LoginDTO, RegisterDTO
 from app.application.services.auth_service import AuthService
 from app.core.config import Settings
-from app.core.security import hash_password, token_hash
 from app.domain.entities.entities import Device, RefreshToken, User
 from app.domain.exceptions import ConflictError, PermissionDeniedError
-from app.domain.value_objects.pagination import Cursor, Page
-
 
 # ---------------------------------------------------------------------------
 # Fakes
@@ -107,6 +102,7 @@ class FakeRefreshTokenRepo:
         for rt in list(self._by_id.values()):
             if rt.user_id == user_id and rt.device_id == device_id:
                 from dataclasses import replace
+
                 revoked = replace(rt, revoked_at=datetime.now(UTC))
                 self._by_id[rt.id] = revoked
                 self._by_hash[rt.token_hash] = revoked
@@ -121,7 +117,7 @@ class FakeUoW:
         self.refresh_tokens = FakeRefreshTokenRepo()
         self._committed = False
 
-    async def __aenter__(self) -> "FakeUoW":
+    async def __aenter__(self) -> FakeUoW:
         return self
 
     async def __aexit__(self, *exc: Any) -> None:

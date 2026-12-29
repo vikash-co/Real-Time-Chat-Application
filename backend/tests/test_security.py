@@ -7,7 +7,6 @@ import uuid
 
 import jwt
 import pytest
-
 from app.core.config import Settings
 from app.core.security import (
     create_access_token,
@@ -18,7 +17,6 @@ from app.core.security import (
     token_hash,
     verify_password,
 )
-
 
 # ---------------------------------------------------------------------------
 # Fixtures

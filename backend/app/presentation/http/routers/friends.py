@@ -23,11 +23,17 @@ def _svc(uow: UoWDep, pubsub: PubSubDep) -> FriendService:
 
 def _handle_domain(exc: Exception) -> HTTPException:
     if isinstance(exc, NotFoundError):
-        return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail={"code": "not_found", "message": str(exc)})
+        return HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail={"code": "not_found", "message": str(exc)}
+        )
     if isinstance(exc, ConflictError):
-        return HTTPException(status_code=status.HTTP_409_CONFLICT, detail={"code": "conflict", "message": str(exc)})
+        return HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail={"code": "conflict", "message": str(exc)}
+        )
     if isinstance(exc, PermissionDeniedError):
-        return HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail={"code": "forbidden", "message": str(exc)})
+        return HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail={"code": "forbidden", "message": str(exc)}
+        )
     return HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc))
 
 
@@ -82,7 +88,9 @@ async def search_user(
 # ---------------------------------------------------------------------------
 
 
-@router.post("/friends/requests", response_model=FriendRequestOut, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/friends/requests", response_model=FriendRequestOut, status_code=status.HTTP_201_CREATED
+)
 async def send_friend_request(
     body: SendFriendRequestBody,
     ctx: AuthCtxDep,

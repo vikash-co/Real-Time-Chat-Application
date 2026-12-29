@@ -26,7 +26,7 @@ class LocalStorage:
     def _path_for(self, key: str) -> Path:
         # Prevent path traversal: resolve and ensure it stays under the base dir.
         candidate = (self._base / key).resolve()
-        if not str(candidate).startswith(str(self._base)):
+        if not candidate.is_relative_to(self._base):
             raise ValueError(f"Invalid storage key: {key!r}")
         return candidate
 

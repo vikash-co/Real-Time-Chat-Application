@@ -39,7 +39,9 @@ async def register(body: RegisterRequest, uow: UoWDep) -> dict:
             )
         )
     except ConflictError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail={"code": exc.code, "message": str(exc)}) from exc
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail={"code": exc.code, "message": str(exc)}
+        ) from exc
     return {"id": str(user.id), "username": user.username, "display_name": user.display_name}
 
 
@@ -55,7 +57,9 @@ async def login(body: LoginRequest, uow: UoWDep) -> TokenResponse:
             )
         )
     except PermissionDeniedError as exc:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail={"code": exc.code, "message": str(exc)}) from exc
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail={"code": exc.code, "message": str(exc)}
+        ) from exc
     return TokenResponse(
         access_token=pair.access_token,
         refresh_token=pair.refresh_token,
@@ -71,7 +75,9 @@ async def refresh(body: RefreshRequest, uow: UoWDep) -> TokenResponse:
     try:
         pair = await svc.refresh(body.refresh_token)
     except PermissionDeniedError as exc:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail={"code": exc.code, "message": str(exc)}) from exc
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail={"code": exc.code, "message": str(exc)}
+        ) from exc
     return TokenResponse(
         access_token=pair.access_token,
         refresh_token=pair.refresh_token,

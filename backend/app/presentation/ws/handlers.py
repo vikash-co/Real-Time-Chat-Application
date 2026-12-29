@@ -19,7 +19,7 @@ from app.application.ports.repositories import UnitOfWork
 from app.application.services.auth_service import AuthService
 from app.application.services.chat_service import MessageService
 from app.core.config import Settings
-from app.domain.exceptions import PermissionDeniedError
+from app.domain.exceptions import DomainError, PermissionDeniedError
 from app.domain.value_objects.enums import MessageType
 from app.presentation.ws.connection_manager import ConnectionManager
 from app.presentation.ws.events import (
@@ -42,7 +42,9 @@ async def websocket_endpoint(
     queue: QueuePort,
     conn_mgr: ConnectionManager,
 ) -> None:
-    from typing import Callable, cast
+    from collections.abc import Callable
+    from typing import cast
+
     make_uow: Callable[[], UnitOfWork] = cast(Callable[[], UnitOfWork], uow_factory)
 
     # 1. Authenticate using a short-lived UoW
@@ -97,8 +99,10 @@ async def _receive_loop(
     queue: QueuePort,
     conn_mgr: ConnectionManager,
 ) -> None:
-    from typing import Callable
+    from collections.abc import Callable
+
     from app.application.ports.repositories import UnitOfWork as _UoW
+
     _make: Callable[[], _UoW] = make_uow  # type: ignore[assignment]
 
     try:
@@ -113,18 +117,29 @@ async def _receive_loop(
 
                 case "message.send":
                     msg_svc = MessageService(_make(), pubsub, queue)
-                    await _handle_message_send(
-                        user_id, device_id, event_data, msg_svc, conn_mgr
-                    )
+                    await _handle_message_send(user_id, device_id, event_data, msg_svc, conn_mgr)
 
                 case "message.read":
                     chat_id = UUID(event_data["chat_id"])
                     up_to = UUID(event_data["up_to_message_id"])
-                    await MessageService(_make(), pubsub, queue).mark_read(chat_id, user_id, up_to)
+                    try:
+                        await MessageService(_make(), pubsub, queue).mark_read(
+                            chat_id, user_id, up_to
+                        )
+                    except DomainError as exc:
+                        await conn_mgr.send_to_device(
+                            user_id, device_id, error_event(exc.code, str(exc))
+                        )
 
                 case "typing.start" | "typing.stop":
                     chat_id_str = event_data.get("chat_id", "")
                     state = "start" if event_type == "typing.start" else "stop"
+                    try:
+                        await MessageService(_make(), pubsub, queue).ensure_member(
+                            UUID(chat_id_str), user_id
+                        )
+                    except (ValueError, PermissionDeniedError):
+                        continue
                     await pubsub.publish(
                         f"chat:{chat_id_str}",
                         make_envelope(
@@ -135,7 +150,8 @@ async def _receive_loop(
 
                 case _:
                     await conn_mgr.send_to_device(
-                        user_id, device_id,
+                        user_id,
+                        device_id,
                         error_event("unknown_event", f"Unknown event type: {event_type}"),
                     )
     except (WebSocketDisconnect, RuntimeError):
@@ -159,6 +175,7 @@ async def _handle_message_send(
 
         from app.application.dto.chat import AttachmentInputDTO
         from app.domain.value_objects.enums import AttachmentKind
+
         attachments = []
         for a in data.get("attachments", []) or []:
             try:
@@ -202,9 +219,7 @@ async def _handle_message_send(
             ),
         )
     except Exception as exc:
-        await conn_mgr.send_to_device(
-            user_id, device_id, error_event("send_failed", str(exc))
-        )
+        await conn_mgr.send_to_device(user_id, device_id, error_event("send_failed", str(exc)))
 
 
 async def _fanout_loop(

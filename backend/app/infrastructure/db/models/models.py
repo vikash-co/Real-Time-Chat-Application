@@ -149,9 +149,7 @@ class AttachmentModel(Base):
 
 class MessageReceiptModel(Base):
     __tablename__ = "message_receipts"
-    __table_args__ = (
-        UniqueConstraint("message_id", "user_id", name="uq_receipt_message_user"),
-    )
+    __table_args__ = (UniqueConstraint("message_id", "user_id", name="uq_receipt_message_user"),)
 
     id: Mapped[bytes] = mapped_column(GUID(), primary_key=True)
     message_id: Mapped[bytes] = mapped_column(
@@ -189,10 +187,9 @@ class FriendRequestModel(Base):
 
 class MessageDeleteModel(Base):
     """Per-user 'delete for me' records."""
+
     __tablename__ = "message_deletes"
-    __table_args__ = (
-        UniqueConstraint("message_id", "user_id", name="uq_message_delete_user"),
-    )
+    __table_args__ = (UniqueConstraint("message_id", "user_id", name="uq_message_delete_user"),)
 
     id: Mapped[bytes] = mapped_column(GUID(), primary_key=True)
     message_id: Mapped[bytes] = mapped_column(
@@ -206,6 +203,7 @@ class MessageDeleteModel(Base):
 
 class PinnedMessageModel(Base):
     """Pinned messages per chat."""
+
     __tablename__ = "pinned_messages"
     __table_args__ = (
         UniqueConstraint("chat_id", "message_id", name="uq_pinned_chat_msg"),
@@ -227,6 +225,7 @@ class PinnedMessageModel(Base):
 
 class StarredMessageModel(Base):
     """Per-user starred (bookmarked) messages."""
+
     __tablename__ = "starred_messages"
     __table_args__ = (
         UniqueConstraint("user_id", "message_id", name="uq_starred_user_msg"),
@@ -245,6 +244,7 @@ class StarredMessageModel(Base):
 
 class MessageReactionModel(Base):
     """Emoji reactions on messages."""
+
     __tablename__ = "message_reactions"
     __table_args__ = (
         UniqueConstraint("message_id", "user_id", "emoji", name="uq_reaction_msg_user_emoji"),

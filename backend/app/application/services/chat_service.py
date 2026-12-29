@@ -19,14 +19,13 @@ from app.application.dto.chat import (
     MessageDTO,
     SendMessageDTO,
 )
-from app.application.ports.infrastructure import CachePort, PubSubPort, QueuePort
+from app.application.ports.infrastructure import PubSubPort, QueuePort
 from app.application.ports.repositories import UnitOfWork
 from app.core.pagination import decode_cursor, encode_cursor
 from app.domain.entities.entities import Chat, ChatMember, Message, MessageDelete, MessageReaction
-from app.domain.exceptions import ConflictError, NotFoundError, PermissionDeniedError
-from app.domain.value_objects.enums import ChatType, MemberRole, MessageType, ReceiptStatus
-from app.domain.value_objects.pagination import Cursor, Page
-
+from app.domain.exceptions import NotFoundError, PermissionDeniedError
+from app.domain.value_objects.enums import ChatType, MemberRole, ReceiptStatus
+from app.domain.value_objects.pagination import Cursor
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -114,6 +113,7 @@ class UserService:
             if user is None:
                 raise NotFoundError(f"User {user_id} not found")
             from dataclasses import replace
+
             updates: dict = {}
             if display_name is not None:
                 updates["display_name"] = display_name
@@ -141,6 +141,7 @@ class UserService:
             if user is None:
                 return
             from dataclasses import replace
+
             user = replace(user, last_seen_at=datetime.now(UTC))
             await uow.users.update(user)
             await uow.commit()
@@ -170,7 +171,13 @@ class ChatService:
                     created_by=existing.created_by,
                     created_at=existing.created_at,
                     members=[
-                        MemberDTO(id=m.id, user_id=m.user_id, chat_id=m.chat_id, role=m.role, joined_at=m.joined_at)
+                        MemberDTO(
+                            id=m.id,
+                            user_id=m.user_id,
+                            chat_id=m.chat_id,
+                            role=m.role,
+                            joined_at=m.joined_at,
+                        )
                         for m in members
                     ],
                 )
@@ -203,7 +210,13 @@ class ChatService:
             created_by=chat.created_by,
             created_at=chat.created_at,
             members=[
-                MemberDTO(id=m.id, user_id=m.user_id, chat_id=m.chat_id, role=m.role, joined_at=m.joined_at)
+                MemberDTO(
+                    id=m.id,
+                    user_id=m.user_id,
+                    chat_id=m.chat_id,
+                    role=m.role,
+                    joined_at=m.joined_at,
+                )
                 for m in members
             ],
         )
@@ -248,7 +261,13 @@ class ChatService:
             created_by=chat.created_by,
             created_at=chat.created_at,
             members=[
-                MemberDTO(id=m.id, user_id=m.user_id, chat_id=m.chat_id, role=m.role, joined_at=m.joined_at)
+                MemberDTO(
+                    id=m.id,
+                    user_id=m.user_id,
+                    chat_id=m.chat_id,
+                    role=m.role,
+                    joined_at=m.joined_at,
+                )
                 for m in members
             ],
         )
@@ -275,20 +294,28 @@ class ChatService:
                 last_msg = await uow.messages.get_last_for_chat(chat.id)
                 last_msg_dto = _msg_to_dto(last_msg) if last_msg else None
                 members = await uow.members.list_for_chat(chat.id)
-                dtos.append(ChatDTO(
-                    id=chat.id,
-                    type=chat.type,
-                    title=chat.title,
-                    avatar_key=chat.avatar_key,
-                    created_by=chat.created_by,
-                    created_at=chat.created_at,
-                    unread_count=unread,
-                    last_message=last_msg_dto,
-                    members=[
-                        MemberDTO(id=m.id, user_id=m.user_id, chat_id=m.chat_id, role=m.role, joined_at=m.joined_at)
-                        for m in members
-                    ],
-                ))
+                dtos.append(
+                    ChatDTO(
+                        id=chat.id,
+                        type=chat.type,
+                        title=chat.title,
+                        avatar_key=chat.avatar_key,
+                        created_by=chat.created_by,
+                        created_at=chat.created_at,
+                        unread_count=unread,
+                        last_message=last_msg_dto,
+                        members=[
+                            MemberDTO(
+                                id=m.id,
+                                user_id=m.user_id,
+                                chat_id=m.chat_id,
+                                role=m.role,
+                                joined_at=m.joined_at,
+                            )
+                            for m in members
+                        ],
+                    )
+                )
         next_token = encode_cursor(page.next_cursor) if page.next_cursor else None
         return dtos, next_token, page.has_more
 
@@ -309,7 +336,13 @@ class ChatService:
             created_by=chat.created_by,
             created_at=chat.created_at,
             members=[
-                MemberDTO(id=m.id, user_id=m.user_id, chat_id=m.chat_id, role=m.role, joined_at=m.joined_at)
+                MemberDTO(
+                    id=m.id,
+                    user_id=m.user_id,
+                    chat_id=m.chat_id,
+                    role=m.role,
+                    joined_at=m.joined_at,
+                )
                 for m in members
             ],
         )
@@ -353,8 +386,26 @@ class MessageService:
         self._pubsub = pubsub
         self._queue = queue
 
+    @staticmethod
+    async def _require_member(uow: UnitOfWork, chat_id: UUID, user_id: UUID) -> None:
+        if await uow.members.get_membership(chat_id, user_id) is None:
+            raise PermissionDeniedError("Not a member of this chat")
+
+    @staticmethod
+    async def _require_in_chat(uow: UnitOfWork, chat_id: UUID, message_id: UUID) -> None:
+        msg = await uow.messages.get(message_id)
+        if msg is None or msg.chat_id != chat_id:
+            raise NotFoundError("Message not in this chat")
+
+    async def ensure_member(self, chat_id: UUID, user_id: UUID) -> None:
+        async with self._uow as uow:
+            await self._require_member(uow, chat_id, user_id)
+
     async def send(self, dto: SendMessageDTO) -> MessageDTO:
         async with self._uow as uow:
+            await self._require_member(uow, dto.chat_id, dto.sender_id)
+            if dto.reply_to_id:
+                await self._require_in_chat(uow, dto.chat_id, dto.reply_to_id)
             if dto.client_id:
                 existing = await uow.messages.get_by_client_id(dto.chat_id, dto.client_id)
                 if existing is not None:
@@ -373,6 +424,7 @@ class MessageService:
             msg = await uow.messages.add_with_client_id(msg, dto.client_id)
             for att in dto.attachments:
                 from app.domain.entities.entities import Attachment
+
                 await uow.attachments.add(
                     Attachment(
                         id=uuid.uuid4(),
@@ -445,10 +497,9 @@ class MessageService:
         if cursor_token:
             cursor = decode_cursor(cursor_token)
         async with self._uow as uow:
+            await self._require_member(uow, chat_id, user_id)
             page = await uow.messages.list_for_chat(chat_id, cursor, limit)
-            deleted_ids = set(
-                await uow.message_deletes.list_deleted_message_ids(user_id, chat_id)
-            )
+            deleted_ids = set(await uow.message_deletes.list_deleted_message_ids(user_id, chat_id))
             dtos: list[MessageDTO] = []
             for m in page.items:
                 receipts = await uow.receipts.list_for_message(m.id)
@@ -463,6 +514,7 @@ class MessageService:
                         receipt_status = ReceiptStatus.DELIVERED
                 base = _msg_to_dto(m)
                 from dataclasses import replace as _replace
+
                 dtos.append(
                     _replace(
                         base,
@@ -473,14 +525,14 @@ class MessageService:
         next_token = encode_cursor(page.next_cursor) if page.next_cursor else None
         return dtos, next_token, page.has_more
 
-    async def mark_read(
-        self, chat_id: UUID, user_id: UUID, up_to_message_id: UUID
-    ) -> None:
+    async def mark_read(self, chat_id: UUID, user_id: UUID, up_to_message_id: UUID) -> None:
         async with self._uow as uow:
             membership = await uow.members.get_membership(chat_id, user_id)
             if membership is None:
                 return
+            await self._require_in_chat(uow, chat_id, up_to_message_id)
             from dataclasses import replace
+
             membership = replace(membership, last_read_message_id=up_to_message_id)
             await uow.members.update(membership)
             await uow.receipts.upsert(up_to_message_id, user_id, ReceiptStatus.READ)
@@ -516,6 +568,7 @@ class MessageService:
             if msg.is_deleted:
                 raise PermissionDeniedError("Cannot edit a deleted message")
             from dataclasses import replace
+
             msg = replace(msg, body=new_body, edited_at=datetime.now(UTC))
             msg = await uow.messages.update(msg)
             await uow.commit()
@@ -544,6 +597,7 @@ class MessageService:
     ) -> list[dict]:
         """Toggle an emoji reaction. Returns updated reaction summary."""
         async with self._uow as uow:
+            await self._require_member(uow, chat_id, user_id)
             msg = await uow.messages.get(message_id)
             if msg is None:
                 raise NotFoundError(f"Message {message_id} not found")
@@ -580,8 +634,10 @@ class MessageService:
         )
         return summary
 
-    async def get_reactions(self, message_id: UUID) -> list[dict]:
+    async def get_reactions(self, chat_id: UUID, message_id: UUID, user_id: UUID) -> list[dict]:
         async with self._uow as uow:
+            await self._require_member(uow, chat_id, user_id)
+            await self._require_in_chat(uow, chat_id, message_id)
             reactions = await uow.reactions.list_for_message(message_id)
         return _aggregate_reactions(reactions)
 
@@ -596,11 +652,7 @@ class MessageService:
                 return []
             messages = await uow.messages.search(chat_id, query.strip(), limit)
             deleted_ids = set(await uow.message_deletes.list_deleted_message_ids(user_id, chat_id))
-            return [
-                _msg_to_dto(m)
-                for m in messages
-                if m.id not in deleted_ids
-            ]
+            return [_msg_to_dto(m) for m in messages if m.id not in deleted_ids]
 
     async def soft_delete(self, message_id: UUID, user_id: UUID) -> MessageDTO:
         async with self._uow as uow:
@@ -610,6 +662,7 @@ class MessageService:
             if msg.sender_id != user_id:
                 raise PermissionDeniedError("Cannot delete another user's message")
             from dataclasses import replace
+
             msg = replace(msg, deleted_at=datetime.now(UTC))
             msg = await uow.messages.update(msg)
             await uow.commit()
@@ -648,9 +701,13 @@ class MessageService:
                 if msg.sender_id != user_id:
                     membership = await uow.members.get_membership(chat_id, user_id)
                     from app.domain.value_objects.enums import MemberRole
+
                     if membership is None or membership.role != MemberRole.ADMIN:
-                        raise PermissionDeniedError("Only the sender or an admin can delete for everyone")
+                        raise PermissionDeniedError(
+                            "Only the sender or an admin can delete for everyone"
+                        )
                 from dataclasses import replace
+
                 msg = replace(msg, deleted_at=datetime.now(UTC))
                 msg = await uow.messages.update(msg)
             else:

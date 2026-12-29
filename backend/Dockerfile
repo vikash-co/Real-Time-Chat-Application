@@ -36,7 +36,7 @@ COPY --chown=app:app alembic ./alembic
 COPY --chown=app:app alembic.ini .
 
 # Create storage dir
-RUN mkdir -p /app/var/storage && chown app:app /app/var/storage
+RUN mkdir -p /app/var/storage && chown -R app:app /app/var && chown app:app /app
 
 USER app
 

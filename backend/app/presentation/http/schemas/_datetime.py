@@ -20,10 +20,7 @@ from pydantic import PlainSerializer
 
 def _to_utc_iso(value: datetime) -> str:
     # Treat naive datetimes (SQLite) as UTC; convert aware ones to UTC.
-    if value.tzinfo is None:
-        value = value.replace(tzinfo=UTC)
-    else:
-        value = value.astimezone(UTC)
+    value = value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
     # ".000Z" form — unambiguous UTC for JS `new Date(...)`.
     return value.isoformat().replace("+00:00", "Z")
 

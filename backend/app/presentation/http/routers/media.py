@@ -86,29 +86,34 @@ async def stream_file(
     """Range-aware streaming endpoint for stored media files."""
     # Prevent thumb key leaking through this endpoint
     if key.startswith("thumb/"):
-        raise HTTPException(status_code=404, detail="Not found")
+        raise HTTPException(status_code=404, detail="Not found") from None
 
     try:
         # First probe total size
         stream, total, content_type, start, end = await svc.stream(key, None, None)
     except FileNotFoundError:
-        raise HTTPException(status_code=404, detail="Media not found")
+        raise HTTPException(status_code=404, detail="Media not found") from None
 
     start, end = _parse_range(range, total)
     length = end - start + 1
-    is_partial = (start != 0 or end != total - 1)
+    is_partial = start != 0 or end != total - 1
 
     try:
         stream, total, content_type, start, end = await svc.stream(key, start, end)
     except FileNotFoundError:
-        raise HTTPException(status_code=404, detail="Media not found")
+        raise HTTPException(status_code=404, detail="Media not found") from None
 
     headers = {
         "Content-Length": str(length),
         "Content-Range": f"bytes {start}-{end}/{total}",
         "Accept-Ranges": "bytes",
+        "X-Content-Type-Options": "nosniff",
         "Cache-Control": "public, max-age=31536000, immutable",
     }
+
+    inline = content_type.startswith(("image/", "video/", "audio/"))
+    if not inline or content_type == "image/svg+xml":
+        headers["Content-Disposition"] = "attachment"
 
     return StreamingResponse(
         stream,
@@ -128,5 +133,5 @@ async def get_thumb(
     try:
         data, content_type = await svc.get_thumb(full_key)
     except FileNotFoundError:
-        raise HTTPException(status_code=404, detail="Thumbnail not found")
+        raise HTTPException(status_code=404, detail="Thumbnail not found") from None
     return Response(content=data, media_type=content_type or "image/jpeg")

@@ -15,9 +15,8 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.application.dto.auth import AuthContext
 from app.application.services.auth_service import AuthService
 from app.core.config import Settings, get_settings
-from app.core.di import UoWDep, get_uow
+from app.core.di import UoWDep
 from app.domain.exceptions import PermissionDeniedError
-from app.infrastructure.db.uow import SQLAlchemyUnitOfWork
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -76,6 +75,7 @@ async def require_admin(
     if membership is None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail={"code": "not_a_member"})
     from app.domain.value_objects.enums import MemberRole
+
     if membership.role != MemberRole.ADMIN:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

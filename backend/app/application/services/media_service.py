@@ -21,12 +21,34 @@ from app.domain.value_objects.enums import AttachmentKind
 
 # MIME → AttachmentKind mapping
 _MIME_KIND: dict[str, AttachmentKind] = {}
-for _mime in ["image/jpeg", "image/png", "image/gif", "image/webp", "image/svg+xml"]:
+for _mime in ["image/jpeg", "image/png", "image/gif", "image/webp"]:
     _MIME_KIND[_mime] = AttachmentKind.IMAGE
 for _mime in ["video/mp4", "video/webm", "video/quicktime", "video/x-msvideo"]:
     _MIME_KIND[_mime] = AttachmentKind.VIDEO
 for _mime in ["audio/mpeg", "audio/ogg", "audio/wav", "audio/webm"]:
     _MIME_KIND[_mime] = AttachmentKind.AUDIO
+
+# Stored extension comes from the accepted type, never from the client's filename,
+# so an upload can't be served back as HTML or script.
+_EXTENSIONS = {
+    "image/jpeg": "jpg",
+    "image/png": "png",
+    "image/gif": "gif",
+    "image/webp": "webp",
+    "video/mp4": "mp4",
+    "video/webm": "webm",
+    "video/quicktime": "mov",
+    "video/x-msvideo": "avi",
+    "audio/mpeg": "mp3",
+    "audio/ogg": "ogg",
+    "audio/wav": "wav",
+    "audio/webm": "weba",
+    "application/pdf": "pdf",
+    "application/zip": "zip",
+    "text/plain": "txt",
+    "application/msword": "doc",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+}
 
 _IMAGE_THUMB_MAX = 256  # px max dimension
 _ALLOWED_MIMES = set(_MIME_KIND.keys()) | {
@@ -69,6 +91,7 @@ async def _make_image_thumbnail(data: bytes) -> bytes | None:
 def _image_dims(data: bytes) -> tuple[int, int] | None:
     try:
         from PIL import Image  # type: ignore[import]
+
         img = Image.open(io.BytesIO(data))
         return img.size  # (width, height)
     except Exception:
@@ -80,9 +103,7 @@ class MediaService:
         self._storage = storage
         self._settings = settings
 
-    async def upload(
-        self, data: bytes, filename: str, content_type: str | None
-    ) -> UploadResultDTO:
+    async def upload(self, data: bytes, filename: str, content_type: str | None) -> UploadResultDTO:
         # 1. Size check
         if len(data) > self._settings.max_upload_bytes:
             raise ValidationError(
@@ -100,7 +121,7 @@ class MediaService:
         kind = _detect_kind(mime)
 
         # 3. Generate storage key
-        ext = filename.rsplit(".", 1)[-1].lower() if "." in filename else "bin"
+        ext = _EXTENSIONS.get(mime, "bin")
         key = f"media/{uuid.uuid4().hex}.{ext}"
 
         # 4. Detect image dimensions
@@ -139,9 +160,7 @@ class MediaService:
         self, key: str, range_start: int | None, range_end: int | None
     ) -> tuple[AsyncIterator[bytes], int, str, int, int]:
         """Return (stream, total_size, content_type, range_start, range_end)."""
-        stream, total, content_type = await self._storage.open_range(
-            key, range_start, range_end
-        )
+        stream, total, content_type = await self._storage.open_range(key, range_start, range_end)
         start = range_start or 0
         end = range_end if range_end is not None else total - 1
         return stream, total, content_type, start, end
